@@ -1,0 +1,786 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover">
+<title>Morning Quest</title>
+
+<!-- iOS PWA -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Morning Quest">
+<meta name="theme-color" content="#0f0e17">
+
+<!-- Home screen icon (generated inline via canvas on load) -->
+<link rel="apple-touch-icon" id="appIcon">
+
+<link href="https://fonts.googleapis.com/css2?family=Fredoka+One&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0f0e17;
+    --card: #1a1829;
+    --accent1: #ff6b6b;
+    --accent2: #ffd93d;
+    --accent3: #6bcb77;
+    --accent4: #4d96ff;
+    --accent5: #c77dff;
+    --text: #fffffe;
+    --muted: #a7a9be;
+    --radius: 20px;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    height: 100%;
+    overscroll-behavior: none;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Nunito', sans-serif;
+    min-height: 100vh;
+    min-height: -webkit-fill-available;
+    overflow-x: hidden;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  .stars {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+    overflow: hidden;
+  }
+  .star {
+    position: absolute;
+    border-radius: 50%;
+    background: white;
+    opacity: 0;
+    animation: twinkle var(--dur) infinite var(--delay);
+  }
+  @keyframes twinkle {
+    0%, 100% { opacity: 0; transform: scale(0.5); }
+    50% { opacity: var(--op); transform: scale(1); }
+  }
+
+  .screen {
+    display: none;
+    position: relative;
+    z-index: 1;
+    max-width: 420px;
+    margin: 0 auto;
+    /* Safe area: top for Dynamic Island/notch, bottom for home indicator */
+    padding: calc(env(safe-area-inset-top, 0px) + 28px) 20px calc(env(safe-area-inset-bottom, 0px) + 40px);
+  }
+  .screen.active { display: block; }
+
+  /* ─── HEADER ─── */
+  .header {
+    text-align: center;
+    margin-bottom: 28px;
+    animation: slideDown 0.6s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  @keyframes slideDown {
+    from { opacity: 0; transform: translateY(-30px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .greeting {
+    font-family: 'Fredoka One', cursive;
+    font-size: 13px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: var(--accent2);
+    margin-bottom: 4px;
+  }
+  .title {
+    font-family: 'Fredoka One', cursive;
+    font-size: 36px;
+    line-height: 1;
+    background: linear-gradient(135deg, var(--accent2), var(--accent1));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+  .streak-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: linear-gradient(135deg, rgba(255,107,107,0.15), rgba(255,217,61,0.15));
+    border: 1.5px solid rgba(255,217,61,0.3);
+    border-radius: 50px;
+    padding: 6px 14px;
+    font-size: 13px;
+    font-weight: 800;
+    color: var(--accent2);
+    margin-top: 8px;
+    animation: slideDown 0.6s 0.2s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  }
+
+  /* ─── XP BAR ─── */
+  .xp-container {
+    background: var(--card);
+    border-radius: 50px;
+    padding: 12px 18px;
+    margin-bottom: 24px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    border: 1.5px solid rgba(255,255,255,0.07);
+    animation: slideDown 0.6s 0.1s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  }
+  .xp-icon { font-size: 22px; flex-shrink: 0; }
+  .xp-info { flex: 1; }
+  .xp-label {
+    font-size: 11px; font-weight: 800; color: var(--muted);
+    text-transform: uppercase; letter-spacing: 1px; margin-bottom: 5px;
+  }
+  .xp-bar-bg {
+    background: rgba(255,255,255,0.08);
+    border-radius: 50px; height: 10px; overflow: hidden;
+  }
+  .xp-bar-fill {
+    height: 100%; border-radius: 50px;
+    background: linear-gradient(90deg, var(--accent2), var(--accent1));
+    transition: width 0.8s cubic-bezier(0.34, 1.56, 0.64, 1);
+    width: 0%;
+  }
+  .xp-count {
+    font-family: 'Fredoka One', cursive;
+    font-size: 18px; color: var(--accent2); flex-shrink: 0;
+  }
+
+  /* ─── QUEST LIST ─── */
+  .quest-list { display: flex; flex-direction: column; gap: 12px; }
+
+  .quest-item {
+    background: var(--card);
+    border-radius: var(--radius);
+    padding: 16px 18px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    border: 1.5px solid rgba(255,255,255,0.07);
+    cursor: pointer;
+    transition: transform 0.2s, border-color 0.3s, background 0.3s;
+    position: relative;
+    overflow: hidden;
+    animation: slideUp 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .quest-item:nth-child(1) { animation-delay: 0.15s; }
+  .quest-item:nth-child(2) { animation-delay: 0.22s; }
+  .quest-item:nth-child(3) { animation-delay: 0.29s; }
+  .quest-item:nth-child(4) { animation-delay: 0.36s; }
+  .quest-item:nth-child(5) { animation-delay: 0.43s; }
+  .quest-item:nth-child(6) { animation-delay: 0.50s; }
+  .quest-item:nth-child(7) { animation-delay: 0.57s; }
+
+  @keyframes slideUp {
+    from { opacity: 0; transform: translateY(30px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .quest-item:active { transform: scale(0.97); }
+  .quest-item.locked { opacity: 0.45; cursor: not-allowed; }
+  .quest-item.done {
+    border-color: rgba(107, 203, 119, 0.4);
+    background: rgba(107, 203, 119, 0.07);
+  }
+  .quest-item.done::after {
+    content: '';
+    position: absolute; inset: 0;
+    background: linear-gradient(135deg, rgba(107,203,119,0.05), transparent);
+  }
+  .quest-item .ripple {
+    position: absolute; border-radius: 50%;
+    background: rgba(255,255,255,0.2);
+    transform: scale(0); animation: ripple 0.6s linear; pointer-events: none;
+  }
+  @keyframes ripple { to { transform: scale(4); opacity: 0; } }
+
+  .quest-emoji {
+    font-size: 30px; flex-shrink: 0;
+    transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  .quest-item.done .quest-emoji { transform: scale(1.2) rotate(10deg); }
+  .quest-body { flex: 1; min-width: 0; }
+  .quest-name { font-size: 15px; font-weight: 800; color: var(--text); margin-bottom: 2px; }
+  .quest-item.done .quest-name { color: var(--accent3); }
+  .quest-sub { font-size: 12px; color: var(--muted); font-weight: 600; }
+  .quest-item.done .quest-sub { color: rgba(107,203,119,0.7); }
+  .quest-right { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex-shrink: 0; }
+  .xp-badge {
+    font-family: 'Fredoka One', cursive; font-size: 13px;
+    padding: 3px 10px; border-radius: 50px;
+    background: rgba(255,255,255,0.07); color: var(--accent2); white-space: nowrap;
+  }
+  .quest-item.done .xp-badge { background: rgba(107,203,119,0.2); color: var(--accent3); }
+  .check-circle {
+    width: 26px; height: 26px; border-radius: 50%;
+    border: 2.5px solid rgba(255,255,255,0.2);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 14px; transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1); color: transparent;
+  }
+  .quest-item.done .check-circle {
+    border-color: var(--accent3); background: var(--accent3); color: white; transform: scale(1.1);
+  }
+  .lock-icon { font-size: 18px; opacity: 0.5; }
+
+  /* Timer */
+  .timer-bar { display: none; margin-top: 10px; width: 100%; }
+  .timer-bar.active { display: block; }
+  .timer-bg { background: rgba(255,255,255,0.08); border-radius: 50px; height: 6px; overflow: hidden; }
+  .timer-fill {
+    height: 100%; background: linear-gradient(90deg, var(--accent4), var(--accent5));
+    border-radius: 50px; transition: width 1s linear;
+  }
+  .timer-label {
+    font-size: 11px; font-weight: 800; color: var(--accent4);
+    margin-top: 4px; text-transform: uppercase; letter-spacing: 1px;
+  }
+
+  /* ─── SLEEP BUTTON ─── */
+  .sleep-btn-wrap {
+    margin-top: 28px;
+    text-align: center;
+    animation: slideUp 0.5s 0.65s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  }
+  .sleep-btn {
+    background: rgba(77, 150, 255, 0.1);
+    border: 1.5px solid rgba(77, 150, 255, 0.3);
+    color: var(--accent4);
+    font-family: 'Fredoka One', cursive;
+    font-size: 16px;
+    padding: 13px 32px;
+    border-radius: 50px;
+    cursor: pointer;
+    transition: background 0.2s, transform 0.2s;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .sleep-btn:active { transform: scale(0.96); background: rgba(77,150,255,0.2); }
+
+  /* ─── SLEEPING SCREEN ─── */
+  #sleepScreen {
+    text-align: center;
+    padding-top: 60px;
+  }
+  .moon-wrap {
+    font-size: 80px;
+    display: block;
+    margin-bottom: 20px;
+    animation: moonFloat 4s ease-in-out infinite;
+  }
+  @keyframes moonFloat {
+    0%, 100% { transform: translateY(0) rotate(-5deg); }
+    50% { transform: translateY(-14px) rotate(5deg); }
+  }
+  .sleep-title {
+    font-family: 'Fredoka One', cursive;
+    font-size: 38px;
+    color: var(--accent4);
+    margin-bottom: 10px;
+  }
+  .sleep-sub {
+    font-size: 15px; color: var(--muted); font-weight: 600; line-height: 1.6;
+    margin-bottom: 36px;
+  }
+  .sleep-time-display {
+    font-family: 'Fredoka One', cursive;
+    font-size: 22px; color: rgba(255,255,255,0.5);
+    margin-bottom: 40px;
+    letter-spacing: 1px;
+  }
+  .wake-btn {
+    background: linear-gradient(135deg, var(--accent4), var(--accent5));
+    border: none; color: white;
+    font-family: 'Fredoka One', cursive; font-size: 18px;
+    padding: 14px 36px; border-radius: 50px; cursor: pointer;
+    transition: transform 0.2s, box-shadow 0.2s;
+    box-shadow: 0 8px 30px rgba(77, 150, 255, 0.3);
+    -webkit-tap-highlight-color: transparent;
+  }
+  .wake-btn:active { transform: scale(0.96); }
+
+  /* ─── WAKE UP SCREEN ─── */
+  #wakeScreen {
+    text-align: center;
+    padding-top: 50px;
+  }
+  .sun-wrap {
+    font-size: 76px; display: block; margin-bottom: 20px;
+    animation: sunPulse 2s ease-in-out infinite;
+  }
+  @keyframes sunPulse {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.08); }
+  }
+  .wake-title {
+    font-family: 'Fredoka One', cursive; font-size: 38px;
+    background: linear-gradient(135deg, var(--accent2), var(--accent1));
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+    margin-bottom: 10px;
+  }
+  .sleep-stat-card {
+    background: var(--card);
+    border: 1.5px solid rgba(255,255,255,0.07);
+    border-radius: var(--radius);
+    padding: 20px 24px;
+    margin: 24px 0;
+    animation: popIn 0.6s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  @keyframes popIn {
+    from { opacity: 0; transform: scale(0.85); }
+    to { opacity: 1; transform: scale(1); }
+  }
+  .sleep-stat-label {
+    font-size: 11px; font-weight: 800; color: var(--muted);
+    text-transform: uppercase; letter-spacing: 2px; margin-bottom: 8px;
+  }
+  .sleep-stat-value {
+    font-family: 'Fredoka One', cursive; font-size: 42px;
+    color: var(--accent4); line-height: 1;
+  }
+  .sleep-stat-sub { font-size: 13px; color: var(--muted); font-weight: 600; margin-top: 4px; }
+  .sleep-quality {
+    font-size: 15px; color: var(--muted); font-weight: 700; margin-bottom: 28px;
+  }
+  .sleep-quality span { color: var(--text); }
+  .start-quest-btn {
+    background: linear-gradient(135deg, var(--accent2), var(--accent1));
+    border: none; color: #0f0e17;
+    font-family: 'Fredoka One', cursive; font-size: 20px;
+    padding: 16px 40px; border-radius: 50px; cursor: pointer;
+    transition: transform 0.2s, box-shadow 0.2s;
+    box-shadow: 0 8px 30px rgba(255, 217, 61, 0.3);
+    -webkit-tap-highlight-color: transparent;
+  }
+  .start-quest-btn:active { transform: scale(0.96); }
+
+  /* ─── COMPLETE SCREEN ─── */
+  #completeScreen { text-align: center; padding: 40px 20px; }
+  .complete-screen-inner { animation: popIn 0.7s cubic-bezier(0.34, 1.56, 0.64, 1); }
+  .trophy { font-size: 80px; margin-bottom: 16px; display: block; animation: float 3s ease-in-out infinite; }
+  @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-12px); } }
+  .complete-title {
+    font-family: 'Fredoka One', cursive; font-size: 42px;
+    background: linear-gradient(135deg, var(--accent2), var(--accent1), var(--accent5));
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+    margin-bottom: 10px;
+  }
+  .complete-sub { font-size: 16px; color: var(--muted); font-weight: 600; margin-bottom: 28px; line-height: 1.5; }
+  .complete-xp { font-family: 'Fredoka One', cursive; font-size: 28px; color: var(--accent2); margin-bottom: 28px; }
+  .reset-btn {
+    background: linear-gradient(135deg, var(--accent4), var(--accent5));
+    border: none; color: white;
+    font-family: 'Fredoka One', cursive; font-size: 18px;
+    padding: 14px 36px; border-radius: 50px; cursor: pointer;
+    transition: transform 0.2s, box-shadow 0.2s;
+    box-shadow: 0 8px 30px rgba(77, 150, 255, 0.3);
+  }
+  .reset-btn:active { transform: scale(0.96); }
+
+  /* Confetti */
+  .confetti-piece {
+    position: fixed; width: 10px; height: 10px; border-radius: 2px;
+    animation: confettiFall 3s ease-in forwards; pointer-events: none; z-index: 999;
+  }
+  @keyframes confettiFall {
+    0% { transform: translateY(-20px) rotate(0deg); opacity: 1; }
+    100% { transform: translateY(110vh) rotate(720deg); opacity: 0; }
+  }
+</style>
+</head>
+<body>
+
+<div class="stars" id="stars"></div>
+
+<!-- ═══ MAIN QUEST SCREEN ═══ -->
+<div class="screen" id="mainApp">
+  <div class="header">
+    <div class="greeting" id="mainGreeting">☀️ Good Morning, Hugh</div>
+    <div class="title">Morning Quest</div>
+    <div class="streak-badge">🔥 <span id="streakCount">0</span> day streak</div>
+  </div>
+
+  <div class="xp-container">
+    <div class="xp-icon">⚡</div>
+    <div class="xp-info">
+      <div class="xp-label">Daily XP</div>
+      <div class="xp-bar-bg"><div class="xp-bar-fill" id="xpBarFill"></div></div>
+    </div>
+    <div class="xp-count" id="xpCount">0 / 700</div>
+  </div>
+
+  <div class="quest-list" id="questList"></div>
+
+  <div class="sleep-btn-wrap">
+    <button class="sleep-btn" onclick="goToSleep()">🌙 Going to Bed</button>
+  </div>
+</div>
+
+<!-- ═══ SLEEPING SCREEN ═══ -->
+<div class="screen" id="sleepScreen">
+  <span class="moon-wrap">🌙</span>
+  <div class="sleep-title">Sleep Well</div>
+  <div class="sleep-sub">Your phone is resting.<br>See you in the morning.</div>
+  <div class="sleep-time-display" id="sleepTimeDisplay">—</div>
+  <button class="wake-btn" onclick="confirmWakeUp()">☀️ I'm Awake</button>
+</div>
+
+<!-- ═══ WAKE UP SCREEN ═══ -->
+<div class="screen" id="wakeScreen">
+  <span class="sun-wrap">🌅</span>
+  <div class="wake-title">Rise & Shine!</div>
+
+  <div class="sleep-stat-card">
+    <div class="sleep-stat-label">You slept for</div>
+    <div class="sleep-stat-value" id="sleepDurationDisplay">—</div>
+    <div class="sleep-stat-sub" id="sleepTimesDisplay">—</div>
+  </div>
+
+  <div class="sleep-quality" id="sleepQualityMsg"></div>
+
+  <button class="start-quest-btn" onclick="startMorningQuest()">⚡ Start Morning Quest</button>
+</div>
+
+<!-- ═══ COMPLETE SCREEN ═══ -->
+<div class="screen" id="completeScreen">
+  <div class="complete-screen-inner">
+    <span class="trophy">🏆</span>
+    <div class="complete-title">Quest Complete!</div>
+    <div class="complete-sub">You absolutely smashed your morning routine.<br>Go own the day. 💪</div>
+    <div class="complete-xp" id="completeXp">+700 XP earned!</div>
+    <button class="reset-btn" onclick="goToSleep()">🌙 Going to Bed</button>
+  </div>
+</div>
+
+<script>
+const quests = [
+  { id: 0, emoji: '🛏️', name: 'Make Your Bed',       sub: 'Start strong, warrior',        xp: 50,  timer: null },
+  { id: 1, emoji: '🌿', name: 'Stand Outside',        sub: '5 minutes in the sun',          xp: 150, timer: 300  },
+  { id: 2, emoji: '🚿', name: 'Shower & Skin Care',   sub: 'Clean hero energy',             xp: 100, timer: null },
+  { id: 3, emoji: '🦷', name: 'Brush Teeth',          sub: 'Smile unlocked',                xp: 50,  timer: null },
+  { id: 4, emoji: '💧', name: 'Hydrate',              sub: 'Down a big glass of water',     xp: 100, timer: null },
+  { id: 5, emoji: '🍳', name: 'Eat Breakfast',        sub: 'Fuel the machine',              xp: 100, timer: null },
+  { id: 6, emoji: '📋', name: 'Plan Your Day',        sub: 'Map out the mission',           xp: 150, timer: null },
+];
+
+const TOTAL_XP = quests.reduce((s, q) => s + q.xp, 0);
+
+// ── State ──
+let state = {
+  completed: JSON.parse(localStorage.getItem('mq_completed') || '[]'),
+  streak:    parseInt(localStorage.getItem('mq_streak')    || '0'),
+  lastDate:  localStorage.getItem('mq_lastDate') || '',
+  sleepStart: parseInt(localStorage.getItem('mq_sleepStart') || '0'),
+  activeTimer: null,
+  timerInterval: null,
+  timerSeconds: 0,
+  timerProgress: 0,
+};
+
+const today = new Date().toDateString();
+
+// ── Boot logic ──
+function boot() {
+  generateStars();
+
+  // If sleeping, go straight to sleep screen
+  if (state.sleepStart && state.sleepStart > 0) {
+    showScreen('sleepScreen');
+    startSleepClock();
+    return;
+  }
+
+  // New day reset
+  if (state.lastDate !== today) {
+    const yesterday = new Date(); yesterday.setDate(yesterday.getDate() - 1);
+    if (state.lastDate === yesterday.toDateString()) state.streak += 1;
+    else if (state.lastDate !== '') state.streak = 0;
+    state.completed = [];
+    save();
+  }
+
+  showScreen('mainApp');
+  renderQuests();
+}
+
+// ── Screen routing ──
+function showScreen(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+}
+
+// ── Sleep flow ──
+function goToSleep() {
+  state.sleepStart = Date.now();
+  localStorage.setItem('mq_sleepStart', state.sleepStart);
+  showScreen('sleepScreen');
+  startSleepClock();
+}
+
+let sleepClockInterval = null;
+function startSleepClock() {
+  updateSleepClock();
+  if (sleepClockInterval) clearInterval(sleepClockInterval);
+  sleepClockInterval = setInterval(updateSleepClock, 60000);
+}
+
+function updateSleepClock() {
+  const el = document.getElementById('sleepTimeDisplay');
+  if (!el || !state.sleepStart) return;
+  const bedTime = new Date(state.sleepStart);
+  el.textContent = `Lights out at ${formatClock(bedTime)}`;
+}
+
+function confirmWakeUp() {
+  if (sleepClockInterval) clearInterval(sleepClockInterval);
+
+  const wakeTime = Date.now();
+  const sleptMs = wakeTime - state.sleepStart;
+  const sleptMins = Math.floor(sleptMs / 60000);
+  const hrs = Math.floor(sleptMins / 60);
+  const mins = sleptMins % 60;
+
+  const bedDate = new Date(state.sleepStart);
+  const wakeDate = new Date(wakeTime);
+
+  // Display
+  document.getElementById('sleepDurationDisplay').textContent =
+    hrs > 0 ? `${hrs}h ${mins}m` : `${mins}m`;
+  document.getElementById('sleepTimesDisplay').textContent =
+    `${formatClock(bedDate)} → ${formatClock(wakeDate)}`;
+
+  // Quality message
+  const qualityEl = document.getElementById('sleepQualityMsg');
+  let quality = '';
+  if (sleptMins < 300)      quality = `Only <span>${hrs}h ${mins}m</span> — that's rough. Today's still worth it. 💪`;
+  else if (sleptMins < 420) quality = `<span>${hrs}h ${mins}m</span> — decent. You've got this.`;
+  else if (sleptMins < 540) quality = `<span>${hrs}h ${mins}m</span> — solid sleep. Let's get it. 🔥`;
+  else                       quality = `<span>${hrs}h ${mins}m</span> — champion sleeper. Maximum power. ⚡`;
+  qualityEl.innerHTML = quality;
+
+  // Clear sleep state
+  state.sleepStart = 0;
+  localStorage.removeItem('mq_sleepStart');
+
+  showScreen('wakeScreen');
+}
+
+function startMorningQuest() {
+  // Reset quests for the new day
+  state.completed = [];
+  state.lastDate = today;
+  save();
+  showScreen('mainApp');
+  renderQuests();
+}
+
+function formatClock(date) {
+  let h = date.getHours(), m = date.getMinutes();
+  const ampm = h >= 12 ? 'PM' : 'AM';
+  h = h % 12 || 12;
+  return `${h}:${m.toString().padStart(2,'0')} ${ampm}`;
+}
+
+// ── Quest rendering ──
+function renderQuests() {
+  const list = document.getElementById('questList');
+  list.innerHTML = '';
+
+  quests.forEach((q, i) => {
+    const done = state.completed.includes(q.id);
+    const unlocked = i === 0 || state.completed.includes(i - 1);
+    const isTimerActive = state.activeTimer === q.id;
+
+    const item = document.createElement('div');
+    item.className = `quest-item${done ? ' done' : ''}${!unlocked ? ' locked' : ''}`;
+    item.id = `quest-${q.id}`;
+
+    const timerHTML = q.timer ? `
+      <div class="timer-bar${isTimerActive ? ' active' : ''}" id="timerBar-${q.id}">
+        <div class="timer-bg"><div class="timer-fill" id="timerFill-${q.id}" style="width:${isTimerActive ? state.timerProgress + '%' : '0%'}"></div></div>
+        <div class="timer-label" id="timerLabel-${q.id}">${isTimerActive ? formatTime(state.timerSeconds) : `${q.timer / 60} min timer`}</div>
+      </div>` : '';
+
+    item.innerHTML = `
+      <div class="quest-emoji">${q.emoji}</div>
+      <div class="quest-body">
+        <div class="quest-name">${q.name}</div>
+        <div class="quest-sub">${q.sub}</div>
+        ${timerHTML}
+      </div>
+      <div class="quest-right">
+        <div class="xp-badge">+${q.xp} XP</div>
+        ${done
+          ? '<div class="check-circle">✓</div>'
+          : unlocked
+            ? '<div class="check-circle"></div>'
+            : '<div class="lock-icon">🔒</div>'}
+      </div>`;
+
+    if (unlocked && !done) item.addEventListener('click', (e) => handleQuestClick(q, item, e));
+    list.appendChild(item);
+  });
+
+  updateXPBar();
+  document.getElementById('streakCount').textContent = state.streak;
+}
+
+function formatTime(s) {
+  return `${Math.floor(s / 60)}:${(s % 60).toString().padStart(2,'0')} remaining`;
+}
+
+function handleQuestClick(q, item, e) {
+  const ripple = document.createElement('div');
+  ripple.className = 'ripple';
+  const rect = item.getBoundingClientRect();
+  const size = Math.max(rect.width, rect.height);
+  ripple.style.cssText = `width:${size}px;height:${size}px;left:${e.clientX - rect.left - size/2}px;top:${e.clientY - rect.top - size/2}px`;
+  item.appendChild(ripple);
+  setTimeout(() => ripple.remove(), 600);
+
+  if (q.timer && state.activeTimer !== q.id) { startTimer(q); return; }
+  completeQuest(q.id);
+}
+
+function startTimer(q) {
+  if (state.timerInterval) clearInterval(state.timerInterval);
+  state.activeTimer = q.id;
+  state.timerSeconds = q.timer;
+  state.timerProgress = 0;
+  renderQuests();
+
+  state.timerInterval = setInterval(() => {
+    state.timerSeconds--;
+    state.timerProgress = ((q.timer - state.timerSeconds) / q.timer) * 100;
+    const fill = document.getElementById(`timerFill-${q.id}`);
+    const label = document.getElementById(`timerLabel-${q.id}`);
+    if (fill) fill.style.width = state.timerProgress + '%';
+    if (label) label.textContent = formatTime(state.timerSeconds);
+    if (state.timerSeconds <= 0) {
+      clearInterval(state.timerInterval);
+      state.timerInterval = null;
+      state.activeTimer = null;
+      completeQuest(q.id);
+    }
+  }, 1000);
+}
+
+function completeQuest(id) {
+  if (state.completed.includes(id)) return;
+  state.completed.push(id);
+  save();
+  renderQuests();
+  if (state.completed.length === quests.length) setTimeout(showComplete, 600);
+}
+
+function updateXPBar() {
+  const xp = state.completed.reduce((s, id) => s + quests[id].xp, 0);
+  const pct = (xp / TOTAL_XP) * 100;
+  document.getElementById('xpBarFill').style.width = pct + '%';
+  document.getElementById('xpCount').textContent = `${xp} / ${TOTAL_XP}`;
+}
+
+function showComplete() {
+  document.getElementById('completeXp').textContent = `+${TOTAL_XP} XP earned!`;
+  showScreen('completeScreen');
+  launchConfetti();
+}
+
+function save() {
+  localStorage.setItem('mq_completed', JSON.stringify(state.completed));
+  localStorage.setItem('mq_streak', state.streak);
+  localStorage.setItem('mq_lastDate', state.lastDate);
+}
+
+function launchConfetti() {
+  const colors = ['#ff6b6b','#ffd93d','#6bcb77','#4d96ff','#c77dff','#ff9f43'];
+  for (let i = 0; i < 80; i++) {
+    setTimeout(() => {
+      const c = document.createElement('div');
+      c.className = 'confetti-piece';
+      c.style.cssText = `
+        left: ${Math.random() * 100}vw;
+        background: ${colors[Math.floor(Math.random() * colors.length)]};
+        animation-delay: ${Math.random()}s;
+        animation-duration: ${Math.random() * 2 + 2}s;
+        transform: rotate(${Math.random() * 360}deg);
+        border-radius: ${Math.random() > 0.5 ? '50%' : '2px'};
+      `;
+      document.body.appendChild(c);
+      setTimeout(() => c.remove(), 4000);
+    }, i * 30);
+  }
+}
+
+function generateStars() {
+  const container = document.getElementById('stars');
+  for (let i = 0; i < 60; i++) {
+    const s = document.createElement('div');
+    s.className = 'star';
+    const size = Math.random() * 3 + 1;
+    s.style.cssText = `
+      width:${size}px;height:${size}px;
+      left:${Math.random()*100}%;top:${Math.random()*100}%;
+      --dur:${Math.random()*4+2}s;--delay:${Math.random()*5}s;
+      --op:${Math.random()*0.6+0.2};
+    `;
+    container.appendChild(s);
+  }
+}
+
+// ── Generate home screen icon via canvas ──
+function generateIcon() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 180; canvas.height = 180;
+  const ctx = canvas.getContext('2d');
+
+  // Background gradient
+  const grad = ctx.createLinearGradient(0, 0, 180, 180);
+  grad.addColorStop(0, '#1a1829');
+  grad.addColorStop(1, '#0f0e17');
+  ctx.fillStyle = grad;
+  // Rounded rect
+  const r = 40;
+  ctx.beginPath();
+  ctx.moveTo(r, 0); ctx.lineTo(180-r, 0);
+  ctx.quadraticCurveTo(180, 0, 180, r);
+  ctx.lineTo(180, 180-r);
+  ctx.quadraticCurveTo(180, 180, 180-r, 180);
+  ctx.lineTo(r, 180);
+  ctx.quadraticCurveTo(0, 180, 0, 180-r);
+  ctx.lineTo(0, r);
+  ctx.quadraticCurveTo(0, 0, r, 0);
+  ctx.closePath();
+  ctx.fill();
+
+  // Inner glow ring
+  const glow = ctx.createRadialGradient(90, 90, 20, 90, 90, 80);
+  glow.addColorStop(0, 'rgba(255,217,61,0.15)');
+  glow.addColorStop(1, 'rgba(255,107,107,0.0)');
+  ctx.fillStyle = glow;
+  ctx.fill();
+
+  // Sun emoji
+  ctx.font = '90px serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('☀️', 90, 85);
+
+  // "MQ" text below
+  ctx.font = 'bold 22px sans-serif';
+  ctx.fillStyle = 'rgba(255,217,61,0.85)';
+  ctx.fillText('MORNING QUEST', 90, 152);
+
+  const link = document.getElementById('appIcon');
+  if (link) link.href = canvas.toDataURL('image/png');
+}
+
+generateIcon();
+boot();
+</script>
+</body>
+</html>
